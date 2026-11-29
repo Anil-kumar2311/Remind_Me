@@ -39,6 +39,21 @@ pushSubscriptions: {
         }
     }],
     default: []
+},
+preferences: {
+    theme: {
+        type: String,
+        enum: ["light", "dark"],
+        default: "light"
+    },
+    defaultNotifyApp: {
+        type: Boolean,
+        default: true
+    },
+    defaultNotifyEmail: {
+        type: Boolean,
+        default: false
+    }
 }
 }, {timestamps : true})
 

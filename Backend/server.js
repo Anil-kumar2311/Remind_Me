@@ -6,6 +6,8 @@ import path from 'path'
 import authRoutes from './Routes/auth.route.js'
 import entryRoutes from './Routes/entry.route.js'
 import notificationRoutes from './Routes/notification.route.js'
+import habitRoutes from './Routes/habit.route.js'
+import analyticsRoutes from './Routes/analytics.route.js'
 
 import connectToMongoDB from "./db/connectToMongoDB.js";
 import { app, server } from "./socket/socket.js";
@@ -23,6 +25,8 @@ app.use(cookieParser())
 app.use('/api/auth',authRoutes)
 app.use('/api/entries',entryRoutes)
 app.use('/api/notifications',notificationRoutes)
+app.use('/api/habits', habitRoutes)
+app.use('/api/analytics', analyticsRoutes)
 
 app.use(express.static(path.join(__dirname, "/Frontend/dist")));
 

@@ -2,6 +2,14 @@ import User from "../models/user.model.js";
 import bcrypt from "bcryptjs"
 import generateTokenAndSetCookie from "../utils/generateToken.js";
 
+function getPreferences(user) {
+    return {
+        theme: user.preferences?.theme ?? "light",
+        defaultNotifyApp: user.preferences?.defaultNotifyApp ?? true,
+        defaultNotifyEmail: user.preferences?.defaultNotifyEmail ?? false
+    };
+}
+
 export const signup = async (req,res) => {
     try{
         const {fullName, username, email, password, confirmpassword} = req.body ?? {};
@@ -40,6 +48,7 @@ export const signup = async (req,res) => {
                 username: newUser.username,
                 email: newUser.email,
                 profilePic: newUser.profilePic,
+                preferences: getPreferences(newUser)
             });
             }else{
                 res.status(400).json({error:"Invaild user data"})
@@ -73,6 +82,7 @@ export const login = async (req,res) => {
             username: user.username,
             email: user.email,
             profilePic: user.profilePic,
+            preferences: getPreferences(user)
         })
     }
     catch(error){
@@ -87,9 +97,50 @@ export const currentUser = async (req, res) => {
         fullName: req.user.fullName,
         username: req.user.username,
         email: req.user.email,
-        profilePic: req.user.profilePic
+        profilePic: req.user.profilePic,
+        preferences: getPreferences(req.user)
     });
 }
+
+export const updatePreferences = async (req, res) => {
+    const body = req.body ?? {};
+    const updates = {};
+
+    if (Object.hasOwn(body, "theme")) {
+        if (body.theme !== "light" && body.theme !== "dark") {
+            return res.status(400).json({ error: "Choose a supported theme." });
+        }
+        updates["preferences.theme"] = body.theme;
+    }
+    if (Object.hasOwn(body, "defaultNotifyApp")) {
+        if (typeof body.defaultNotifyApp !== "boolean") {
+            return res.status(400).json({ error: "App notification default must be enabled or disabled." });
+        }
+        updates["preferences.defaultNotifyApp"] = body.defaultNotifyApp;
+    }
+    if (Object.hasOwn(body, "defaultNotifyEmail")) {
+        if (typeof body.defaultNotifyEmail !== "boolean") {
+            return res.status(400).json({ error: "Email notification default must be enabled or disabled." });
+        }
+        updates["preferences.defaultNotifyEmail"] = body.defaultNotifyEmail;
+    }
+    if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ error: "Choose a preference to update." });
+    }
+
+    try {
+        const user = await User.findByIdAndUpdate(
+            req.user._id,
+            { $set: updates },
+            { new: true, runValidators: true }
+        );
+        if (!user) return res.status(404).json({ error: "User not found." });
+        return res.json({ preferences: getPreferences(user) });
+    } catch (error) {
+        console.error("Error updating user preferences:", error.message);
+        return res.status(500).json({ error: "Could not save your settings." });
+    }
+};
 
 export const logout = (req,res) => {
     try{

@@ -38,7 +38,7 @@ self.addEventListener("push", (event) => {
       badge: "/icon-192.png",
       tag: data.test ? "remind-me-test" : (data.tag || `remind-me-${data.entryId || "reminder"}`),
       requireInteraction: true,
-      actions: data.test ? [] : [
+      actions: data.test || data.habit ? [] : [
         { action: "snooze", title: "Snooze 10 min" },
         { action: "ok", title: "OK" }
       ],

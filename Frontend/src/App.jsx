@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import toast, { Toaster } from "react-hot-toast";
 import {
   FiBell,
+  FiBarChart2,
   FiCalendar,
   FiCheck,
   FiCheckCircle,
@@ -10,14 +11,22 @@ import {
   FiClock,
   FiCloud,
   FiList,
+  FiHome,
   FiLogOut,
   FiMail,
+  FiMoon,
   FiPlus,
   FiRepeat,
+  FiSettings,
+  FiSun,
   FiTrash2,
+  FiTarget,
   FiX
 } from "react-icons/fi";
+import { useTheme } from "./context/ThemeContext";
 import "./App.css";
+
+const HabitTracker = lazy(() => import("./HabitTracker"));
 
 const entryPropType = PropTypes.shape({
   _id: PropTypes.string,
@@ -30,13 +39,13 @@ const entryPropType = PropTypes.shape({
   completed: PropTypes.bool
 });
 
-const emptyForm = (kind) => ({
+const emptyForm = (kind, preferences) => ({
   title: "",
   notes: "",
   dueAt: "",
   recurrence: "none",
-  notifyApp: kind === "reminder",
-  notifyEmail: false
+  notifyApp: kind === "reminder" && preferences.defaultNotifyApp,
+  notifyEmail: kind === "reminder" && preferences.defaultNotifyEmail
 });
 
 async function readApiResponse(response) {
@@ -204,7 +213,7 @@ AuthScreen.propTypes = {
   onAuthenticated: PropTypes.func.isRequired
 };
 
-function EntryForm({ kind, entry, onClose, onSave }) {
+function EntryForm({ kind, entry, onClose, onSave, preferences }) {
   const [form, setForm] = useState(() => entry
     ? {
         title: entry.title,
@@ -214,7 +223,7 @@ function EntryForm({ kind, entry, onClose, onSave }) {
         notifyApp: entry.notifyApp,
         notifyEmail: entry.notifyEmail
       }
-    : emptyForm(kind));
+    : emptyForm(kind, preferences));
   const [saving, setSaving] = useState(false);
 
   async function submit(event) {
@@ -297,7 +306,11 @@ EntryForm.propTypes = {
   kind: PropTypes.oneOf(["reminder", "todo"]).isRequired,
   entry: PropTypes.oneOfType([entryPropType, PropTypes.oneOf([null])]),
   onClose: PropTypes.func.isRequired,
-  onSave: PropTypes.func.isRequired
+  onSave: PropTypes.func.isRequired,
+  preferences: PropTypes.shape({
+    defaultNotifyApp: PropTypes.bool.isRequired,
+    defaultNotifyEmail: PropTypes.bool.isRequired
+  }).isRequired
 };
 
 function EntryCard({ entry, kind, onEdit, onDelete, onToggle }) {
@@ -342,14 +355,22 @@ EntryCard.propTypes = {
   onToggle: PropTypes.func.isRequired
 };
 
-function Dashboard({ user, onLogout, installPrompt, onInstallPromptConsumed }) {
-  const [kind, setKind] = useState("reminder");
+function Dashboard({ user, onUserUpdated, onSetTheme, onLogout, installPrompt, onInstallPromptConsumed }) {
+  const [view, setView] = useState("dashboard");
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalEntry, setModalEntry] = useState(undefined);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [emailConfigured, setEmailConfigured] = useState(null);
+  const [savingPreference, setSavingPreference] = useState(null);
+  const preferences = {
+    theme: "light",
+    defaultNotifyApp: true,
+    defaultNotifyEmail: false,
+    ...user.preferences
+  };
+  const kind = view === "todo" ? "todo" : "reminder";
 
   const loadEntries = useCallback(async () => {
     const response = await fetch(`/api/entries?kind=${kind}`, { credentials: "same-origin" });
@@ -426,6 +447,32 @@ function Dashboard({ user, onLogout, installPrompt, onInstallPromptConsumed }) {
     }
     setEntries(await loadEntries());
     toast.success(id ? "Changes saved." : kind === "reminder" ? "Reminder saved." : "To-do added.");
+  }
+
+  async function savePreference(name, value) {
+    const previousValue = name === "theme" ? preferences.theme : preferences[name];
+    setSavingPreference(name);
+    if (name === "theme") onSetTheme(value);
+    try {
+      const response = await fetch("/api/auth/preferences", {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [name]: value })
+      });
+      const data = await readApiResponse(response);
+      if (!response.ok) throw new Error(data.error || "Could not save your settings.");
+      onUserUpdated({
+        ...user,
+        preferences: { ...preferences, ...data.preferences }
+      });
+      toast.success("Setting saved.");
+    } catch (error) {
+      if (name === "theme") onSetTheme(previousValue);
+      toast.error(error.message);
+    } finally {
+      setSavingPreference(null);
+    }
   }
 
   async function updateEntry(entry, changes) {
@@ -521,6 +568,8 @@ function Dashboard({ user, onLogout, installPrompt, onInstallPromptConsumed }) {
 
   const unfinished = entries.filter((entry) => !entry.completed);
   const completedEntries = entries.filter((entry) => entry.completed);
+  const habitSection = view === "calendar" ? "monthly" : view;
+  const habitViews = ["dashboard", "habits", "weekly", "monthly", "calendar"].includes(view);
 
   return (
     <div className="app-shell">
@@ -557,11 +606,29 @@ function Dashboard({ user, onLogout, installPrompt, onInstallPromptConsumed }) {
         <section className="workspace">
           <aside className="sidebar">
             <span className="sidebar-label">YOUR SPACE</span>
-            <button className={`nav-item ${kind === "reminder" ? "active" : ""}`} onClick={() => setKind("reminder")}>
-              <FiBell /><span>Reminders</span><span className="nav-count">{kind === "reminder" ? entries.length : ""}</span>
+            <button className={`nav-item ${view === "dashboard" ? "active" : ""}`} onClick={() => setView("dashboard")}>
+              <FiHome /><span>Dashboard</span>
             </button>
-            <button className={`nav-item ${kind === "todo" ? "active" : ""}`} onClick={() => setKind("todo")}>
+            <button className={`nav-item ${view === "reminder" ? "active" : ""}`} onClick={() => setView("reminder")}>
+              <FiBell /><span>My Reminders</span><span className="nav-count">{kind === "reminder" ? entries.length : ""}</span>
+            </button>
+            <button className={`nav-item ${view === "todo" ? "active" : ""}`} onClick={() => setView("todo")}>
               <FiList /><span>To-do list</span><span className="nav-count">{kind === "todo" ? entries.length : ""}</span>
+            </button>
+            <button className={`nav-item ${view === "habits" ? "active" : ""}`} onClick={() => setView("habits")}>
+              <FiTarget /><span>Daily Habits</span>
+            </button>
+            <button className={`nav-item ${view === "calendar" ? "active" : ""}`} onClick={() => setView("calendar")}>
+              <FiCalendar /><span>Calendar</span>
+            </button>
+            <button className={`nav-item ${view === "weekly" ? "active" : ""}`} onClick={() => setView("weekly")}>
+              <FiBarChart2 /><span>Weekly Reports</span>
+            </button>
+            <button className={`nav-item ${view === "monthly" ? "active" : ""}`} onClick={() => setView("monthly")}>
+              <FiBarChart2 /><span>Monthly Reports</span>
+            </button>
+            <button className={`nav-item ${view === "settings" ? "active" : ""}`} onClick={() => setView("settings")}>
+              <FiSettings /><span>Settings</span>
             </button>
             <div className="sidebar-tip">
               <div className="tip-mark"><FiRepeat /></div>
@@ -581,6 +648,69 @@ function Dashboard({ user, onLogout, installPrompt, onInstallPromptConsumed }) {
           </aside>
 
           <section className="list-panel">
+            {habitViews ? (
+              <Suspense fallback={<div className="list-empty"><span className="loader" />Loading your habit workspace...</div>}>
+                <HabitTracker section={habitSection} onSectionChange={setView} notificationDefaults={preferences} />
+              </Suspense>
+            ) : view === "settings" ? (
+              <div className="settings-view">
+                <div className="list-heading settings-heading">
+                  <div>
+                    <span className="eyebrow">Make it feel like yours</span>
+                    <h2>Settings</h2>
+                    <p>Choose your appearance and the default delivery options for new reminders.</p>
+                  </div>
+                </div>
+                <section className="settings-card" aria-labelledby="appearance-heading">
+                  <div className="settings-card-heading">
+                    <div className="settings-icon"><FiMoon /></div>
+                    <div>
+                      <h3 id="appearance-heading">Appearance</h3>
+                      <p>Choose a light or dark look for Remind Me.</p>
+                    </div>
+                  </div>
+                  <label className="settings-toggle">
+                    <span><strong>{preferences.theme === "dark" ? "Dark theme" : "Light theme"}</strong><small>Use the {preferences.theme} color theme.</small></span>
+                    <input
+                      type="checkbox"
+                      checked={preferences.theme === "dark"}
+                      disabled={Boolean(savingPreference)}
+                      onChange={(event) => savePreference("theme", event.target.checked ? "dark" : "light")}
+                      aria-label="Enable dark theme"
+                    />
+                    {preferences.theme === "dark" ? <FiMoon /> : <FiSun />}
+                  </label>
+                </section>
+                <section className="settings-card" aria-labelledby="delivery-heading">
+                  <div className="settings-card-heading">
+                    <div className="settings-icon"><FiBell /></div>
+                    <div>
+                      <h3 id="delivery-heading">New reminder defaults</h3>
+                      <p>These are preselected when you create a reminder. You can still change them on each reminder.</p>
+                    </div>
+                  </div>
+                  <label className="settings-toggle">
+                    <span><strong>App notifications</strong><small>App alerts require notifications to be enabled in this browser.</small></span>
+                    <input
+                      type="checkbox"
+                      checked={preferences.defaultNotifyApp}
+                      disabled={Boolean(savingPreference)}
+                      onChange={(event) => savePreference("defaultNotifyApp", event.target.checked)}
+                    />
+                  </label>
+                  <label className="settings-toggle">
+                    <span><strong>Email reminders</strong><small>Sent to {user.email || "your account email"} when email delivery is configured.</small></span>
+                    <input
+                      type="checkbox"
+                      checked={preferences.defaultNotifyEmail}
+                      disabled={Boolean(savingPreference)}
+                      onChange={(event) => savePreference("defaultNotifyEmail", event.target.checked)}
+                    />
+                  </label>
+                </section>
+              </div>
+            ) : (
+              <>
             <div className="list-heading">
               <div>
                 <span className="eyebrow">{kind === "reminder" ? "Keep the important things close" : "One step at a time"}</span>
@@ -622,11 +752,13 @@ function Dashboard({ user, onLogout, installPrompt, onInstallPromptConsumed }) {
                 </div>
               </details>
             )}
+              </>
+            )}
           </section>
         </section>
         <footer className="dashboard-footer">Made for the things that matter to you.</footer>
       </main>
-      {modalEntry !== undefined && <EntryForm kind={kind} entry={modalEntry} onClose={() => setModalEntry(undefined)} onSave={saveEntry} />}
+      {modalEntry !== undefined && <EntryForm kind={kind} entry={modalEntry} onClose={() => setModalEntry(undefined)} onSave={saveEntry} preferences={preferences} />}
     </div>
   );
 }
@@ -635,14 +767,22 @@ Dashboard.propTypes = {
   user: PropTypes.shape({
     fullName: PropTypes.string,
     username: PropTypes.string.isRequired,
-    email: PropTypes.string
+    email: PropTypes.string,
+    preferences: PropTypes.shape({
+      theme: PropTypes.oneOf(["light", "dark"]),
+      defaultNotifyApp: PropTypes.bool,
+      defaultNotifyEmail: PropTypes.bool
+    })
   }).isRequired,
+  onUserUpdated: PropTypes.func.isRequired,
+  onSetTheme: PropTypes.func.isRequired,
   onLogout: PropTypes.func.isRequired,
   installPrompt: PropTypes.object,
   onInstallPromptConsumed: PropTypes.func.isRequired
 };
 
 function App() {
+  const { setTheme } = useTheme();
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -656,11 +796,15 @@ function App() {
         if (!response.ok) throw new Error(data.error || "Could not check your session.");
         return data;
       })
-      .then((data) => { if (active) setUser(data); })
+      .then((data) => {
+        if (!active) return;
+        if (data?.preferences?.theme) setTheme(data.preferences.theme);
+        setUser(data);
+      })
       .catch((error) => toast.error(error.message))
       .finally(() => { if (active) setCheckingSession(false); });
     return () => { active = false; };
-  }, []);
+  }, [setTheme]);
 
   useEffect(() => {
     const onInstallPrompt = (event) => {
@@ -681,10 +825,15 @@ function App() {
     }
   }
 
+  function authenticate(data) {
+    if (data.preferences?.theme) setTheme(data.preferences.theme);
+    setUser(data);
+  }
+
   if (checkingSession) {
     return <><div className="full-page-loading"><span className="loader" />Getting your space ready...</div><Toaster position="top-center" /></>;
   }
-  return <>{user ? <Dashboard user={user} onLogout={logout} installPrompt={installPrompt} onInstallPromptConsumed={() => setInstallPrompt(null)} /> : <AuthScreen onAuthenticated={setUser} />}<Toaster position="top-center" toastOptions={{ duration: 3500 }} /></>;
+  return <>{user ? <Dashboard user={user} onUserUpdated={setUser} onSetTheme={setTheme} onLogout={logout} installPrompt={installPrompt} onInstallPromptConsumed={() => setInstallPrompt(null)} /> : <AuthScreen onAuthenticated={authenticate} />}<Toaster position="top-center" toastOptions={{ duration: 3500 }} /></>;
 }
 
 export default App;

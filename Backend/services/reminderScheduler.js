@@ -1,7 +1,10 @@
 import nodemailer from "nodemailer";
 import webpush from "web-push";
 import Entry from "../models/entry.model.js";
+import Habit from "../models/habit.model.js";
+import HabitCompletion from "../models/habitCompletion.model.js";
 import User from "../models/user.model.js";
+import { addDays, dateKeyInTimezone, isScheduledOn } from "../utils/habit.utils.js";
 
 let smtpReady = false;
 let vapidReady = false;
@@ -128,9 +131,11 @@ async function sendEmail(entry, user) {
 async function sendPush(entry, user) {
     if (!vapidReady || !user.pushSubscriptions?.length) return false;
     const payload = JSON.stringify({
-        entryId: entry._id.toString(),
+        entryId: entry.habit ? null : entry._id.toString(),
+        habit: Boolean(entry.habit),
+        tag: entry.habit ? `habit-${entry._id}-${entry.reminderDate}` : undefined,
         title: entry.title,
-        body: entry.notes || (entry.kind === "todo" ? "Your to-do is due." : "Your reminder is due."),
+        body: entry.notes || (entry.habit ? "Your habit is ready whenever you are." : entry.kind === "todo" ? "Your to-do is due." : "Your reminder is due."),
         url: "/"
     });
     let delivered = false;
@@ -150,6 +155,79 @@ async function sendPush(entry, user) {
         }
     }
     return delivered;
+}
+
+function currentTimeInTimezone(date, timezone) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: timezone,
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(date);
+    const hour = Number(parts.find((part) => part.type === "hour")?.value);
+    const minute = Number(parts.find((part) => part.type === "minute")?.value);
+    return hour * 60 + minute;
+}
+
+async function processDueHabits() {
+    const now = new Date();
+    const habits = Habit.find({
+        isActive: true,
+        reminderEnabled: true,
+        preferredTime: { $ne: "" }
+    }).cursor();
+    for await (const habit of habits) {
+        try {
+            const timezone = habit.timezone || "UTC";
+            const date = dateKeyInTimezone(now, timezone);
+            const tomorrow = addDays(date, 1);
+            const currentMinutes = currentTimeInTimezone(now, timezone);
+            const [hour, minute] = habit.preferredTime.split(":").map(Number);
+            const reminderMinute = hour * 60 + minute - habit.remindBeforeMinutes;
+            const activityDate = reminderMinute < 0 ? tomorrow : date;
+            const targetMinute = reminderMinute < 0 ? reminderMinute + 1440 : reminderMinute;
+            if (!isScheduledOn(habit, activityDate) || currentMinutes < targetMinute) continue;
+            const completion = await HabitCompletion.findOne({
+                userId: habit.userId,
+                habitId: habit._id,
+                date: activityDate
+            }).select("status");
+            if (completion?.status === "COMPLETED" || completion?.status === "MISSED") continue;
+
+            const user = await User.findById(habit.userId);
+            if (!user) continue;
+            const canSendApp = habit.notifyApp && vapidReady && user.pushSubscriptions?.length;
+            const canSendEmail = habit.notifyEmail && smtpReady && user.email;
+            if (!canSendApp && !canSendEmail) continue;
+
+            const claimed = await Habit.findOneAndUpdate(
+                { _id: habit._id, isActive: true, reminderSentFor: { $ne: activityDate } },
+                { $set: { reminderSentFor: activityDate } },
+                { new: true }
+            );
+            if (!claimed) continue;
+
+            const reminder = {
+                _id: habit._id,
+                habit: true,
+                reminderDate: activityDate,
+                title: `Time for ${habit.name}`,
+                notes: `Scheduled for ${habit.preferredTime} on ${activityDate}.${habit.description ? ` ${habit.description}` : ""}`
+            };
+            if (canSendApp) await sendPush(reminder, user);
+            if (canSendEmail) {
+                await mailer.sendMail({
+                    from: process.env.SMTP_FROM,
+                    to: user.email,
+                    subject: `🔔 Habit reminder: ${habit.name}`,
+                    text: `Your habit ${habit.name} is scheduled for ${habit.preferredTime} on ${activityDate}.${habit.description ? `\n\n${habit.description}` : ""}\n\nOpen Remind Me to update the habit status.`,
+                    html: `<p>Your habit <strong>${escapeHtml(habit.name)}</strong> is scheduled for ${habit.preferredTime} on ${activityDate}.</p>${habit.description ? `<p>${escapeHtml(habit.description)}</p>` : ""}<p>Open Remind Me to update the habit status.</p>`
+                });
+            }
+        } catch (error) {
+            console.error(`Could not process habit reminder ${habit._id}:`, error.message);
+        }
+    }
 }
 
 async function processEntry(entry) {
@@ -213,6 +291,7 @@ async function processDueEntries() {
                 console.error(`Could not process reminder ${entry._id}:`, error.message);
             }
         }
+        await processDueHabits();
     } catch (error) {
         console.error("Could not check due reminders:", error.message);
     } finally {
