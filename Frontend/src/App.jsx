@@ -33,7 +33,7 @@ const entryPropType = PropTypes.shape({
   title: PropTypes.string.isRequired,
   notes: PropTypes.string,
   dueAt: PropTypes.oneOfType([PropTypes.string, PropTypes.instanceOf(Date)]),
-  recurrence: PropTypes.oneOf(["none", "monthly", "yearly"]),
+  recurrence: PropTypes.oneOf(["none", "hourly", "daily", "weekly", "monthly", "yearly"]),
   notifyApp: PropTypes.bool,
   notifyEmail: PropTypes.bool,
   completed: PropTypes.bool
@@ -275,6 +275,9 @@ function EntryForm({ kind, entry, onClose, onSave, preferences }) {
               Repeat
               <select value={form.recurrence} onChange={(event) => set("recurrence", event.target.value)}>
                 <option value="none">Does not repeat</option>
+                <option value="hourly">Every hour</option>
+                <option value="daily">Every day</option>
+                <option value="weekly">Every week</option>
                 <option value="monthly">Every month</option>
                 <option value="yearly">Every year</option>
               </select>

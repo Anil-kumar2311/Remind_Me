@@ -1,0 +1,135 @@
+<Window x:Class="RemindMeDesktopWidget.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Remind Me to-dos"
+        Width="360"
+        Height="490"
+        MinWidth="320"
+        MinHeight="360"
+        WindowStyle="None"
+        ResizeMode="CanResizeWithGrip"
+        ShowInTaskbar="True"
+        Topmost="True"
+        Background="Transparent"
+        AllowsTransparency="True"
+        WindowStartupLocation="Manual"
+        Loaded="Window_Loaded"
+        Closed="Window_Closed">
+    <Border Background="{StaticResource CardBrush}"
+            BorderBrush="#DDE7DE"
+            BorderThickness="1"
+            CornerRadius="18"
+            Padding="18">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <DockPanel Grid.Row="0"
+                       Margin="0,0,0,14"
+                       LastChildFill="True"
+                       MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Refresh"
+                            Margin="4,0,0,0"
+                            Padding="8,5"
+                            Click="Refresh_Click" />
+                    <Button Content="Close"
+                            Margin="4,0,0,0"
+                            Padding="8,5"
+                            Click="Close_Click" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="My to-dos"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource InkBrush}" />
+                    <TextBlock Text="REMIND ME"
+                               FontSize="10"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource ForestBrush}" />
+                </StackPanel>
+            </DockPanel>
+
+            <TextBlock x:Name="StatusText"
+                       Grid.Row="1"
+                       Margin="0,0,0,12"
+                       Foreground="{StaticResource MutedBrush}"
+                       FontSize="12"
+                       TextWrapping="Wrap" />
+
+            <Grid Grid.Row="2">
+                <StackPanel x:Name="LoginPanel" Visibility="Visible">
+                    <TextBlock Text="Connect your Remind Me account"
+                               Margin="0,0,0,12"
+                               Foreground="{StaticResource InkBrush}"
+                               FontSize="15"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="Server URL" Foreground="{StaticResource MutedBrush}" />
+                    <TextBox x:Name="BaseUrlInput"
+                             Margin="0,4,0,10"
+                             Padding="8"
+                             ToolTip="For example: https://your-app.onrender.com" />
+                    <TextBlock Text="Username or email" Foreground="{StaticResource MutedBrush}" />
+                    <TextBox x:Name="UsernameInput"
+                             Margin="0,4,0,10"
+                             Padding="8" />
+                    <TextBlock Text="Password" Foreground="{StaticResource MutedBrush}" />
+                    <PasswordBox x:Name="PasswordInput"
+                                 Margin="0,4,0,12"
+                                 Padding="8" />
+                    <Button x:Name="SignInButton"
+                            Content="Sign in and connect"
+                            Padding="10"
+                            Background="{StaticResource ForestBrush}"
+                            Foreground="White"
+                            Click="SignIn_Click" />
+                </StackPanel>
+
+                <StackPanel x:Name="TodoPanel" Visibility="Collapsed">
+                    <TextBlock x:Name="EmptyText"
+                               Text="You're all caught up."
+                               Margin="0,4,0,12"
+                               Foreground="{StaticResource MutedBrush}"
+                               TextWrapping="Wrap" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="TodoList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="#E5ECE5"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="0,10">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}"
+                                                       Foreground="{StaticResource InkBrush}"
+                                                       FontSize="14"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding DueText}"
+                                                       Margin="0,3,0,0"
+                                                       Foreground="{StaticResource MutedBrush}"
+                                                       FontSize="11" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <Button Content="Sign out"
+                            HorizontalAlignment="Left"
+                            Margin="0,12,0,0"
+                            Padding="10,6"
+                            Click="SignOut_Click" />
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Grid.Row="3"
+                       Margin="0,12,0,0"
+                       Text="Always on top · Drag the header to move"
+                       Foreground="#8A978E"
+                       FontSize="10" />
+        </Grid>
+    </Border>
+</Window>

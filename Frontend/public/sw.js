@@ -1,5 +1,6 @@
-const CACHE_NAME = "remind-me-shell-v5";
+const CACHE_NAME = "remind-me-shell-v6";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/favicon.ico", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const WINDOWS_WIDGET_TAG = "remind-me-todos";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -94,3 +95,108 @@ self.addEventListener("notificationclick", (event) => {
       })
   );
 });
+
+self.addEventListener("widgetinstall", (event) => {
+  if (!("widgets" in self)) return;
+  event.waitUntil(installTodoWidget(event.widget));
+});
+
+self.addEventListener("widgetresume", (event) => {
+  if (!("widgets" in self)) return;
+  event.waitUntil(updateTodoWidget(event.widget));
+});
+
+self.addEventListener("widgetuninstall", (event) => {
+  if (!("widgets" in self)) return;
+  event.waitUntil(uninstallTodoWidget(event.widget));
+});
+
+self.addEventListener("periodicsync", (event) => {
+  if (event.tag !== WINDOWS_WIDGET_TAG || !("widgets" in self)) return;
+  event.waitUntil(updateInstalledTodoWidget());
+});
+
+self.addEventListener("widgetclick", (event) => {
+  if (event.action !== "open-remind-me") return;
+  event.waitUntil(self.clients.openWindow(new URL("/", self.location.origin).href));
+});
+
+async function installTodoWidget(widget) {
+  const periodicSync = self.registration.periodicSync;
+  if (periodicSync) {
+    try {
+      const tags = await periodicSync.getTags();
+      if (!tags.includes(WINDOWS_WIDGET_TAG)) {
+        await periodicSync.register(WINDOWS_WIDGET_TAG, {
+          minInterval: Math.max((widget.definition.update || 3600) * 1000, 15 * 60 * 1000)
+        });
+      }
+    } catch (error) {
+      console.warn("Periodic Windows widget refresh is unavailable:", error.message);
+    }
+  }
+  await updateTodoWidget(widget);
+}
+
+async function uninstallTodoWidget(widget) {
+  if (widget.instances.length > 1 || !self.registration.periodicSync) return;
+  await self.registration.periodicSync.unregister(WINDOWS_WIDGET_TAG);
+}
+
+async function updateInstalledTodoWidget() {
+  const widget = await self.widgets.getByTag(WINDOWS_WIDGET_TAG);
+  if (widget) await updateTodoWidget(widget);
+}
+
+async function updateTodoWidget(widget) {
+  const templateUrl = new URL(widget.definition.msAcTemplate, self.location.origin);
+  const templateResponse = await fetch(templateUrl, { cache: "no-store" });
+  if (!templateResponse.ok) {
+    throw new Error(`Could not load the to-do widget template (${templateResponse.status}).`);
+  }
+  const template = await templateResponse.text();
+  const data = await loadTodoWidgetData();
+  await self.widgets.updateByTag(WINDOWS_WIDGET_TAG, {
+    template,
+    data: JSON.stringify(data)
+  });
+}
+
+async function loadTodoWidgetData() {
+  try {
+    const response = await fetch("/api/widget/web-todos", {
+      credentials: "include",
+      cache: "no-store"
+    });
+    if (response.status === 401) {
+      return {
+        status: "Open Remind Me and sign in to see your to-dos.",
+        todos: []
+      };
+    }
+    if (!response.ok) {
+      throw new Error(`Could not load to-dos (${response.status}).`);
+    }
+    const todos = await response.json();
+    return {
+      status: todos.length ? `${todos.length} to-dos shown` : "You're all caught up.",
+      todos: todos.map((todo) => ({
+        title: todo.title,
+        dueAt: todo.dueAt
+          ? new Intl.DateTimeFormat(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit"
+          }).format(new Date(todo.dueAt))
+          : ""
+      }))
+    };
+  } catch (error) {
+    console.error("Could not update the Windows to-do widget:", error.message);
+    return {
+      status: "Couldn't refresh. Open Remind Me and try again.",
+      todos: []
+    };
+  }
+}

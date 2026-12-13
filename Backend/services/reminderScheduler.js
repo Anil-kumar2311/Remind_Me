@@ -5,6 +5,7 @@ import Habit from "../models/habit.model.js";
 import HabitCompletion from "../models/habitCompletion.model.js";
 import User from "../models/user.model.js";
 import { addDays, dateKeyInTimezone, isScheduledOn } from "../utils/habit.utils.js";
+import { nextOccurrence } from "../utils/recurrence.utils.js";
 
 let smtpReady = false;
 let vapidReady = false;
@@ -39,15 +40,6 @@ function configureDelivery() {
         }
     })
     : null;
-}
-
-function nextOccurrence(date, recurrence, recurrenceDay, recurrenceMonth) {
-    const year = date.getFullYear() + (recurrence === "yearly" ? 1 : 0);
-    const month = recurrence === "yearly" ? recurrenceMonth : date.getMonth() + 1;
-    const next = new Date(year, month, 1, date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
-    const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
-    next.setDate(Math.min(recurrenceDay, lastDay));
-    return next;
 }
 
 function escapeHtml(value) {

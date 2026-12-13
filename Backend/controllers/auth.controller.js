@@ -1,5 +1,6 @@
 import User from "../models/user.model.js";
 import bcrypt from "bcryptjs"
+import { createWidgetToken } from "../utils/widgetToken.js";
 import generateTokenAndSetCookie from "../utils/generateToken.js";
 
 function getPreferences(user) {
@@ -90,6 +91,29 @@ export const login = async (req,res) => {
         return res.status(500).json({error:"Internal server error"})
     }
 }
+
+export const widgetLogin = async (req, res) => {
+    try {
+        const { username, password } = req.body ?? {};
+        const identifier = typeof username === "string" ? username.trim() : "";
+        if (!identifier || typeof password !== "string") {
+            return res.status(400).json({ error: "Enter your username or email and password." });
+        }
+
+        const user = await User.findOne({
+            $or: [{ username: identifier }, { email: identifier.toLowerCase() }]
+        });
+        const passwordIsCorrect = await bcrypt.compare(password, user?.password || "");
+        if (!user || !passwordIsCorrect) {
+            return res.status(401).json({ error: "Invalid username or password." });
+        }
+
+        return res.json({ token: createWidgetToken(user._id, process.env.JWT_SECRET) });
+    } catch (error) {
+        console.error("Error signing in the to-do widget:", error.message);
+        return res.status(500).json({ error: "Could not sign in the to-do widget." });
+    }
+};
 
 export const currentUser = async (req, res) => {
     return res.json({

@@ -30,7 +30,7 @@ const entrySchema = new mongoose.Schema({
     },
     recurrence: {
         type: String,
-        enum: ["none", "monthly", "yearly"],
+        enum: ["none", "hourly", "daily", "weekly", "monthly", "yearly"],
         default: "none"
     },
     recurrenceDay: {

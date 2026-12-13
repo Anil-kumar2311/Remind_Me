@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken"
 import User from "../models/user.model.js";
+import { WIDGET_TOKEN_AUDIENCE } from "../utils/widgetToken.js";
 
 const protectRoute = async (req,res,next) =>{
  try{
@@ -12,6 +13,9 @@ const protectRoute = async (req,res,next) =>{
 
     if(!decoded){
         return res.status(401).json({error:"Unauthorized: No token provided"})
+    }
+    if (decoded.aud === WIDGET_TOKEN_AUDIENCE) {
+        return res.status(401).json({ error: "This token cannot be used for web app access." });
     }
     const user = await User.findById(decoded.userId).select("-password");
 

@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import Entry from "../models/entry.model.js";
 
-const validRecurrences = new Set(["none", "monthly", "yearly"]);
+const validRecurrences = new Set(["none", "hourly", "daily", "weekly", "monthly", "yearly"]);
 
 function getEntryValues(body, kind) {
     const { title, notes = "", dueAt = null, recurrence = "none", notifyApp = true, notifyEmail = false } = body;

@@ -27,5 +27,31 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "widgets": [
+    {
+      "name": "Remind Me to-dos",
+      "short_name": "To-dos",
+      "description": "See your open to-dos from the Windows Widgets Board.",
+      "tag": "remind-me-todos",
+      "template": "remind-me-todos",
+      "ms_ac_template": "/widgets/todo-template.json",
+      "screenshots": [
+        {
+          "src": "/widgets/todo-widget-preview.svg",
+          "sizes": "600x400",
+          "label": "An open to-do list in the Remind Me widget"
+        }
+      ],
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ],
+      "auth": true,
+      "update": 3600,
+      "multiple": false
+    }
   ]
 }

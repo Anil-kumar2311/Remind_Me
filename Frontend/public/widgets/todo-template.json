@@ -1,0 +1,46 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "TextBlock",
+      "text": "My to-dos",
+      "size": "Medium",
+      "weight": "Bolder"
+    },
+    {
+      "type": "TextBlock",
+      "text": "${status}",
+      "isSubtle": true,
+      "wrap": true
+    },
+    {
+      "type": "Container",
+      "$data": "${todos}",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "• ${title}",
+          "weight": "Bolder",
+          "wrap": true,
+          "maxLines": 2
+        },
+        {
+          "type": "TextBlock",
+          "text": "${dueAt}",
+          "isSubtle": true,
+          "size": "Small",
+          "wrap": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.Execute",
+      "title": "Open Remind Me",
+      "verb": "open-remind-me"
+    }
+  ]
+}
